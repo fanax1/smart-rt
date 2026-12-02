@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminDokumenController;
 use App\Http\Controllers\Admin\AdminEventController;
+use App\Http\Controllers\Admin\AdminGaleriKegiatanController;
 use App\Http\Controllers\Admin\AdminFinanceController;
 use App\Http\Controllers\Admin\AdminPengaduanController;
 use App\Http\Controllers\Admin\AdminPengajuanSuratController;
@@ -126,6 +127,20 @@ Route::middleware(['auth', 'verified', 'role:admin'])
 
         Route::post('/events/{kegiatan}/expenses', [AdminEventController::class, 'storeExpense'])
             ->name('events.expenses.store');
+
+        // Galeri Kegiatan
+        Route::get('/events/gallery', [AdminGaleriKegiatanController::class, 'index'])
+            ->name('events.gallery.index');
+        Route::post('/events/gallery', [AdminGaleriKegiatanController::class, 'store'])
+            ->name('events.gallery.store');
+        Route::post('/events/gallery/bulk-destroy', [AdminGaleriKegiatanController::class, 'bulkDestroy'])
+            ->name('events.gallery.bulk-destroy');
+        Route::post('/events/gallery/{galeriKegiatan}', [AdminGaleriKegiatanController::class, 'update'])
+            ->name('events.gallery.update');
+        Route::delete('/events/gallery/{galeriKegiatan}', [AdminGaleriKegiatanController::class, 'destroy'])
+            ->name('events.gallery.destroy');
+        Route::patch('/events/gallery/{galeriKegiatan}/toggle', [AdminGaleriKegiatanController::class, 'toggleStatus'])
+            ->name('events.gallery.toggle');
 
         Route::get('/announcements', [AdminPengumumanController::class, 'index'])
             ->name('announcements.index');

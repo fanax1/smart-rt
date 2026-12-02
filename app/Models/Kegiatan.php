@@ -56,4 +56,9 @@ class Kegiatan extends Model
     {
         return $this->hasMany(KegiatanPartisipasi::class)->where('status', 'ikut');
     }
+
+    public function galeris(): HasMany
+    {
+        return $this->hasMany(GaleriKegiatan::class);
+    }
 }

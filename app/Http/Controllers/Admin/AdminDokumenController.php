@@ -24,7 +24,6 @@ class AdminDokumenController extends Controller
         'Jadwal',
         'Laporan Keuangan',
         'Laporan Kegiatan',
-        'Dokumentasi Kegiatan',
         'Notulen Rapat',
         'Formulir',
         'Peraturan RT',
@@ -36,7 +35,6 @@ class AdminDokumenController extends Controller
         'manual_upload'       => 'Manual Upload',
         'schedule'            => 'Jadwal',
         'generated_report'    => 'Generated Report',
-        'event_documentation' => 'Dokumentasi Kegiatan',
         'form_template'       => 'Template Formulir',
     ];
 
@@ -236,44 +234,6 @@ class AdminDokumenController extends Controller
                     if ($existingMain) {
                         $oldPathsToDelete[] = $existingMain->getEffectivePath();
                         $existingMain->delete();
-                    }
-                }
-
-                // Ganti cover jika ada file baru
-                if ($request->hasFile('cover_image')) {
-                    $existingCover = $dokumen->files()->where(function ($q) {
-                        $q->where('category', 'cover')
-                          ->orWhere('file_type', 'cover_image');
-                    })->first();
-
-                    $newPath = $this->storeFile($dokumen, $request->file('cover_image'), 'cover');
-                    $uploadedPaths[] = $newPath->getEffectivePath();
-
-                    if ($existingCover) {
-                        $oldPathsToDelete[] = $existingCover->getEffectivePath();
-                        $existingCover->delete();
-                    }
-                }
-
-                // Folder Foto Kegiatan baru ditambahkan
-                $folderFiles = $request->file('folder_foto_kegiatan', []);
-                $folderPaths = $request->input('folder_foto_kegiatan_paths', []);
-                foreach ($folderFiles as $index => $file) {
-                    if ($file instanceof UploadedFile) {
-                        $relPath = $folderPaths[$index] ?? $file->getClientOriginalName();
-                        $new = $this->storeFile($dokumen, $file, 'attachment', $relPath);
-                        $uploadedPaths[] = $new->getEffectivePath();
-                    }
-                }
-
-                // Galeri baru ditambahkan
-                $galleryFiles = $request->file('gallery_files', []);
-                $galleryPaths = $request->input('gallery_paths', []);
-                foreach ($galleryFiles as $index => $file) {
-                    if ($file instanceof UploadedFile) {
-                        $relPath = $galleryPaths[$index] ?? $file->getClientOriginalName();
-                        $new = $this->storeFile($dokumen, $file, 'gallery', $relPath);
-                        $uploadedPaths[] = $new->getEffectivePath();
                     }
                 }
             });
@@ -532,31 +492,6 @@ class AdminDokumenController extends Controller
             $paths[] = $f->getEffectivePath();
         }
 
-        if ($request->hasFile('cover_image')) {
-            $f      = $this->storeFile($dokumen, $request->file('cover_image'), 'cover');
-            $paths[] = $f->getEffectivePath();
-        }
-
-        $folderFiles = $request->file('folder_foto_kegiatan', []);
-        $folderPaths = $request->input('folder_foto_kegiatan_paths', []);
-        foreach ($folderFiles as $index => $file) {
-            if ($file instanceof UploadedFile) {
-                $relPath = $folderPaths[$index] ?? $file->getClientOriginalName();
-                $f      = $this->storeFile($dokumen, $file, 'attachment', $relPath);
-                $paths[] = $f->getEffectivePath();
-            }
-        }
-
-        $galleryFiles = $request->file('gallery_files', []);
-        $galleryPaths = $request->input('gallery_paths', []);
-        foreach ($galleryFiles as $index => $file) {
-            if ($file instanceof UploadedFile) {
-                $relPath = $galleryPaths[$index] ?? $file->getClientOriginalName();
-                $f      = $this->storeFile($dokumen, $file, 'gallery', $relPath);
-                $paths[] = $f->getEffectivePath();
-            }
-        }
-
         return array_filter($paths);
     }
 
@@ -569,45 +504,27 @@ class AdminDokumenController extends Controller
         $dangerousExts = ['php', 'phtml', 'phar', 'exe', 'bat', 'sh', 'js', 'html', 'htm', 'asp', 'aspx', 'cgi', 'pl', 'py', 'rb'];
 
         return $request->validate([
-            'judul'                        => ['required', 'string', 'max:255'],
-            'deskripsi'                    => ['nullable', 'string'],
-            'kategori'                     => ['required', 'string', Rule::in($this->categoryOptions)],
-            'tipe'                         => ['required', 'string', Rule::in(array_keys($this->typeOptions))],
-            'visibility'                   => ['required', 'string', Rule::in(array_keys($this->visibilityOptions))],
-            'status'                       => ['required', 'string', Rule::in(array_keys($this->statusOptions))],
-            'periode_bulan'                => ['nullable', 'integer', 'between:1,12'],
-            'periode_tahun'                => ['nullable', 'integer', 'between:2000,2100'],
-            'main_file'                    => ['nullable', 'file', 'max:10240', 'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,webp,zip'],
-            'cover_image'                  => ['nullable', 'file', 'max:10240', 'mimes:jpg,jpeg,png,webp'],
-            'folder_foto_kegiatan'         => ['nullable', 'array'],
-            'folder_foto_kegiatan.*'       => ['nullable', 'file', 'max:10240', 'mimes:jpg,jpeg,png,webp'],
-            'folder_foto_kegiatan_paths'   => ['nullable', 'array'],
-            'folder_foto_kegiatan_paths.*' => ['nullable', 'string'],
-            'gallery_files'                => ['nullable', 'array'],
-            'gallery_files.*'              => ['nullable', 'file', 'max:10240', 'mimes:jpg,jpeg,png,webp'],
-            'gallery_paths'                => ['nullable', 'array'],
-            'gallery_paths.*'              => ['nullable', 'string'],
+            'judul'         => ['required', 'string', 'max:255'],
+            'deskripsi'     => ['nullable', 'string'],
+            'kategori'      => ['required', 'string', Rule::in($this->categoryOptions)],
+            'tipe'          => ['required', 'string', Rule::in(array_keys($this->typeOptions))],
+            'visibility'    => ['required', 'string', Rule::in(array_keys($this->visibilityOptions))],
+            'status'        => ['required', 'string', Rule::in(array_keys($this->statusOptions))],
+            'periode_bulan' => ['nullable', 'integer', 'between:1,12'],
+            'periode_tahun' => ['nullable', 'integer', 'between:2000,2100'],
+            'main_file'     => ['nullable', 'file', 'max:10240', 'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,csv'],
         ], [
-            'judul.required'               => 'Judul dokumen wajib diisi.',
-            'judul.max'                    => 'Judul dokumen maksimal 255 karakter.',
-            'kategori.required'            => 'Kategori dokumen wajib dipilih.',
-            'kategori.in'                  => 'Kategori dokumen tidak valid.',
-            'tipe.required'                => 'Tipe dokumen wajib dipilih.',
-            'tipe.in'                      => 'Tipe dokumen tidak valid.',
-            'visibility.required'          => 'Visibility dokumen wajib dipilih.',
-            'status.required'              => 'Status dokumen wajib dipilih.',
-            'main_file.file'               => 'File utama harus berupa file yang valid.',
-            'main_file.max'                => 'File utama maksimal 10 MB.',
-            'main_file.mimes'              => 'File utama harus berformat PDF, Word, Excel, PowerPoint, gambar, atau ZIP.',
-            'cover_image.file'             => 'Cover harus berupa file gambar yang valid.',
-            'cover_image.max'              => 'Cover maksimal 10 MB.',
-            'cover_image.mimes'            => 'Cover harus berformat JPG, JPEG, PNG, atau WEBP.',
-            'folder_foto_kegiatan.*.file'   => 'Setiap foto kegiatan harus berupa file yang valid.',
-            'folder_foto_kegiatan.*.max'    => 'Setiap foto kegiatan maksimal 10 MB.',
-            'folder_foto_kegiatan.*.mimes'  => 'Setiap foto kegiatan harus berformat JPG, JPEG, PNG, atau WEBP.',
-            'gallery_files.*.file'         => 'Setiap foto galeri harus berupa file gambar yang valid.',
-            'gallery_files.*.max'          => 'Setiap foto galeri maksimal 10 MB.',
-            'gallery_files.*.mimes'        => 'Foto galeri harus berformat JPG, JPEG, PNG, atau WEBP.',
+            'judul.required'  => 'Judul dokumen wajib diisi.',
+            'judul.max'       => 'Judul dokumen maksimal 255 karakter.',
+            'kategori.required' => 'Kategori dokumen wajib dipilih.',
+            'kategori.in'     => 'Kategori dokumen tidak valid.',
+            'tipe.required'   => 'Tipe dokumen wajib dipilih.',
+            'tipe.in'         => 'Tipe dokumen tidak valid.',
+            'visibility.required' => 'Visibility dokumen wajib dipilih.',
+            'status.required' => 'Status dokumen wajib dipilih.',
+            'main_file.file'  => 'File dokumen harus berupa file yang valid.',
+            'main_file.max'   => 'File dokumen maksimal 10 MB.',
+            'main_file.mimes' => 'File dokumen hanya boleh berupa file Word, PDF, Excel, atau PowerPoint (PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, CSV).',
         ]);
     }
 

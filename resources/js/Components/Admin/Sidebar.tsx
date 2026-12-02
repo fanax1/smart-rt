@@ -6,6 +6,7 @@ import {
     FileText,
     History,
     Home,
+    Images,
     Megaphone,
     MessageSquare,
     Settings,
@@ -18,7 +19,7 @@ import {
     LogOut,
     X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface SidebarProps {
     activeMenu: string;
@@ -61,8 +62,21 @@ const menuItems = [
 
 export function Sidebar({ activeMenu, isOpen, onClose }: SidebarProps) {
     const isDataWargaActive = dataWargaMenus.some((item) => item.id === activeMenu);
+    const isKegiatanActive = activeMenu === 'events' || activeMenu === 'gallery';
     const [openDataWarga, setOpenDataWarga] = useState(isDataWargaActive);
+    const [openKegiatan, setOpenKegiatan] = useState(isKegiatanActive);
 
+    useEffect(() => {
+        if (isKegiatanActive) {
+            setOpenKegiatan(true);
+        }
+    }, [isKegiatanActive]);
+
+    useEffect(() => {
+        if (isDataWargaActive) {
+            setOpenDataWarga(true);
+        }
+    }, [isDataWargaActive]);
     const handleLogout = () => {
         router.post('/logout');
     };
@@ -156,6 +170,54 @@ export function Sidebar({ activeMenu, isOpen, onClose }: SidebarProps) {
                         const isActive = activeMenu === item.id;
                         const { auth } = usePage().props as any;
                         const unreadTicketsCount = auth?.unread_tickets_count || 0;
+
+                        // Kegiatan: render sebagai dropdown
+                        if (item.id === 'events') {
+                            const isKegiatanActive = activeMenu === 'events' || activeMenu === 'gallery';
+                            return (
+                                <div key="kegiatan" className="space-y-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setOpenKegiatan((c) => !c)}
+                                        className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all duration-200 border-l-4 ${isKegiatanActive
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-600'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border-transparent'
+                                            }`}
+                                    >
+                                        <Calendar size={18} className={isKegiatanActive ? 'text-emerald-700' : 'text-slate-500'} />
+                                        <span className="flex-1 text-left">Kegiatan</span>
+                                        <ChevronDown
+                                            size={16}
+                                            className={`transition-transform duration-200 ${openKegiatan ? 'rotate-180 text-emerald-700' : 'text-slate-400'}`}
+                                        />
+                                    </button>
+                                    {openKegiatan && (
+                                        <div className="mt-1 pl-4 space-y-1">
+                                            <Link
+                                                href="/admin/events"
+                                                className={`flex items-center gap-3 rounded-xl px-4 py-2.5 text-xs font-bold transition-all duration-200 border-l-4 ${activeMenu === 'events'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-600'
+                                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border-transparent'
+                                                    }`}
+                                            >
+                                                <Calendar size={15} />
+                                                <span>Daftar Kegiatan</span>
+                                            </Link>
+                                            <Link
+                                                href="/admin/events/gallery"
+                                                className={`flex items-center gap-3 rounded-xl px-4 py-2.5 text-xs font-bold transition-all duration-200 border-l-4 ${activeMenu === 'gallery'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-600'
+                                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border-transparent'
+                                                    }`}
+                                            >
+                                                <Images size={15} />
+                                                <span>Galeri Kegiatan</span>
+                                            </Link>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        }
 
                         return (
                             <Link

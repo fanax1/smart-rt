@@ -105,11 +105,11 @@ class PengaduanSeeder extends Seeder
         ];
 
         // 4. Clean up existing complaints, files, and comments to prevent duplication
-        \Illuminate\Support\Facades\DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+        \Illuminate\Support\Facades\Schema::disableForeignKeyConstraints();
         \App\Models\PengaduanFile::query()->truncate();
         \App\Models\PengaduanTanggapan::query()->truncate();
         Pengaduan::query()->truncate();
-        \Illuminate\Support\Facades\DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+        \Illuminate\Support\Facades\Schema::enableForeignKeyConstraints();
 
         // Delete test user and warga Fatkhur Rohman if they exist
         $testWarga = Warga::where('nama_lengkap', 'Fatkhur Rohman')->first();

@@ -441,6 +441,9 @@ export default function HomePage({
 
     const [galleryCategory, setGalleryCategory] = useState('semua');
     const [showAllGallery, setShowAllGallery] = useState(false);
+    const [galleryOffset, setGalleryOffset] = useState(0);
+    const [isGalleryHovered, setIsGalleryHovered] = useState(false);
+    const [galleryFading, setGalleryFading] = useState(false);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
     const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
 
@@ -600,10 +603,98 @@ export default function HomePage({
     const heroList = useMemo(() => heroImages.length > 0 ? heroImages : gallery, [heroImages, gallery]);
     const activeHero = useMemo(() => heroList.length > 0 ? heroList[activeHeroIndex % heroList.length] : null, [heroList, activeHeroIndex]);
     const activeGallery = useMemo(() => gallery.length > 0 ? gallery[activeGalleryIndex % gallery.length] : null, [gallery, activeGalleryIndex]);
+    // Diversifikasi galeri foto agar menampilkan kegiatan yang bervariasi (tidak hanya 1 kegiatan yang sama)
+    const diversifiedGalleryList = useMemo(() => {
+        if (!filteredGallery.length) return [];
+
+        // Kelompokkan foto berdasarkan judul kegiatan (case-insensitive & trimmed)
+        const groups: { [key: string]: GalleryItem[] } = {};
+        filteredGallery.forEach(item => {
+            const key = (item.title || 'Dokumentasi').trim().toLowerCase();
+            if (!groups[key]) groups[key] = [];
+            groups[key].push(item);
+        });
+
+        const groupKeys = Object.keys(groups);
+        if (groupKeys.length <= 1) {
+            return filteredGallery;
+        }
+
+        // Acak urutan kelompok kegiatan agar variasi kegiatan selalu fresh
+        const shuffledGroupKeys = [...groupKeys].sort(() => 0.5 - Math.random());
+
+        // Ambil foto secara interleaved / round-robin antar-kegiatan
+        const interleaved: GalleryItem[] = [];
+        let hasMore = true;
+        let depth = 0;
+
+        while (hasMore) {
+            hasMore = false;
+            for (const key of shuffledGroupKeys) {
+                if (depth < groups[key].length) {
+                    interleaved.push(groups[key][depth]);
+                    hasMore = true;
+                }
+            }
+            depth++;
+        }
+
+        return interleaved;
+    }, [filteredGallery]);
+
     const displayedGallery = useMemo(() => {
-        return showAllGallery ? filteredGallery : filteredGallery.slice(0, 4);
-    }, [filteredGallery, showAllGallery]);
+        if (showAllGallery) {
+            return filteredGallery;
+        }
+        if (diversifiedGalleryList.length <= 4) {
+            return diversifiedGalleryList;
+        }
+
+        // Ambil 4 foto dari diversifiedGalleryList dengan wrap around
+        const count = 4;
+        const result: GalleryItem[] = [];
+        for (let i = 0; i < count; i++) {
+            const idx = (galleryOffset + i) % diversifiedGalleryList.length;
+            result.push(diversifiedGalleryList[idx]);
+        }
+        return result;
+    }, [showAllGallery, filteredGallery, diversifiedGalleryList, galleryOffset]);
     const galleryPreviewItems = displayedGallery;
+
+    // Auto-advance preview galeri foto (hanya saat belum klik "Lihat Semua Foto" dan tidak sedang di-hover/modal terbuka)
+    useEffect(() => {
+        if (showAllGallery || diversifiedGalleryList.length <= 4 || isGalleryHovered || galleryModalOpen || selectedGalleryItem) {
+            return;
+        }
+
+        const interval = window.setInterval(() => {
+            setGalleryFading(true);
+            setTimeout(() => {
+                setGalleryOffset((prev) => (prev + 1) % diversifiedGalleryList.length);
+                setGalleryFading(false);
+            }, 300);
+        }, 3800);
+
+        return () => window.clearInterval(interval);
+    }, [showAllGallery, diversifiedGalleryList.length, isGalleryHovered, galleryModalOpen, selectedGalleryItem]);
+
+    const handleNextGallery = () => {
+        if (diversifiedGalleryList.length <= 1) return;
+        setGalleryFading(true);
+        setTimeout(() => {
+            setGalleryOffset((prev) => (prev + 1) % diversifiedGalleryList.length);
+            setGalleryFading(false);
+        }, 180);
+    };
+
+    const handlePrevGallery = () => {
+        if (diversifiedGalleryList.length <= 1) return;
+        setGalleryFading(true);
+        setTimeout(() => {
+            setGalleryOffset((prev) => (prev - 1 + diversifiedGalleryList.length) % diversifiedGalleryList.length);
+            setGalleryFading(false);
+        }, 180);
+    };
 
     // Auto-advance hero slider randomly
     useEffect(() => {
@@ -740,27 +831,6 @@ export default function HomePage({
     return (
         <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
             <Head title={`${safeSite.title} | Portal Digital Warga`} />
-
-            {/* ── Emergency Bar ── */}
-            <div className="flex items-center justify-between bg-red-700 px-4 py-1.5 text-xs text-white">
-                <div className="flex flex-wrap items-center gap-3 font-mono">
-                    <span className="flex items-center gap-1 font-semibold">
-                        <span className="material-symbols-outlined text-[14px]">emergency</span>
-                        Kontak Darurat:
-                    </span>
-                    {(safeSite.emergencyContacts ?? []).length > 0
-                        ? (safeSite.emergencyContacts ?? []).map((c) => (
-                            <a key={`${c.label}-${c.phone}`} href={`tel:${c.phone}`} className="font-bold hover:underline">
-                                {c.label} {c.phone}
-                            </a>
-                        ))
-                        : <span className="font-semibold">Hubungi pengurus RT untuk keadaan darurat.</span>
-                    }
-                </div>
-                {!isLoggedIn && (
-                    <Link href="/login" className="hidden font-semibold hover:underline sm:inline">Masuk Portal</Link>
-                )}
-            </div>
 
             {/* ── Sticky Navbar ── */}
             <nav className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur glass-nav">
@@ -1366,10 +1436,49 @@ export default function HomePage({
                         </div>
 
                         {displayedGallery.length > 0 ? (
-                            <div className="space-y-6">
-                                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+                            <div className="space-y-4">
+                                {/* Navigasi & Info Rotasi Otomatis (Saat Mode Preview) */}
+                                {!showAllGallery && filteredGallery.length > 4 && (
+                                    <div className="flex items-center justify-between gap-3 px-1">
+                                        <div className="flex items-center gap-2">
+                                            <span className="relative flex h-2 w-2">
+                                                <span className={`animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 ${isGalleryHovered ? 'hidden' : ''}`}></span>
+                                                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                                            </span>
+                                            <span className="text-xs font-medium text-slate-500">
+                                                {isGalleryHovered ? 'Dijeda (arahkan mouse keluar untuk lanjut)' : 'Foto berganti otomatis • Arahkan mouse untuk menjeda'}
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={handlePrevGallery}
+                                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-emerald-700 shadow-xs"
+                                                title="Foto sebelumnya"
+                                            >
+                                                <ChevronLeft size={16} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={handleNextGallery}
+                                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-emerald-700 shadow-xs"
+                                                title="Foto berikutnya"
+                                            >
+                                                <ChevronRight size={16} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div
+                                    onMouseEnter={() => setIsGalleryHovered(true)}
+                                    onMouseLeave={() => setIsGalleryHovered(false)}
+                                    className={`grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 transition-all duration-300 ease-in-out ${
+                                        !showAllGallery && galleryFading ? 'opacity-40 scale-[0.99]' : 'opacity-100 scale-100'
+                                    }`}
+                                >
                                     {displayedGallery.map((item, index) => (
-                                        <div key={item.id} className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white p-2 transition hover:border-emerald-500/40 hover:shadow-md">
+                                        <div key={`${item.id}-${index}`} className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white p-2 transition hover:border-emerald-500/40 hover:shadow-md">
                                             <button
                                                 type="button"
                                                 onClick={() => openGalleryDetail(item, index)}
@@ -1390,7 +1499,7 @@ export default function HomePage({
                                                     </span>
                                                     <span className="text-[9px] text-slate-500 font-semibold">{item.publishedAt || ''}</span>
                                                 </div>
-                                                <h4 className="mt-2 text-xs sm:text-sm font-semibold text-slate-900 line-clamp-1 group-hover:text-emerald-600 transition">
+                                                <h4 className="mt-2 text-xs sm:text-sm font-semibold text-slate-900 line-clamp-1 group-hover:text-emerald-600 transition" title={item.title}>
                                                     {item.title}
                                                 </h4>
                                             </div>
@@ -1405,7 +1514,7 @@ export default function HomePage({
                                             onClick={() => setShowAllGallery(prev => !prev)}
                                             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-600 px-6 py-2.5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50 active:scale-[0.98] focus:outline-none"
                                         >
-                                            {showAllGallery ? 'Sembunyikan Sebagian' : 'Lihat Semua Foto'}
+                                            {showAllGallery ? 'Sembunyikan Sebagian' : `Lihat Semua Foto (${filteredGallery.length})`}
                                         </button>
                                     </div>
                                 )}

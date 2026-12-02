@@ -6,6 +6,8 @@ use App\Models\EmergencyContact;
 use App\Models\RtSetting;
 use App\Models\Dokumen;
 use App\Models\DokumenFile;
+use App\Models\GaleriKegiatan;
+use App\Models\Kegiatan;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -16,7 +18,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
-use App\Models\Kegiatan;
 
 class HomepageController extends Controller
 {
@@ -686,131 +687,103 @@ class HomepageController extends Controller
 
     private function gallery(): array
     {
-        if (! Schema::hasTable('dokumens') || ! Schema::hasTable('dokumen_files')) {
-            return [];
-        }
+        if (Schema::hasTable('galeri_kegiatans')) {
+            $galeris = GaleriKegiatan::with('kegiatan')
+                ->where('is_active', true)
+                ->orderByDesc('tanggal')
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get();
 
-        if (! $this->columnExists('dokumens', 'tipe') && ! $this->columnExists('dokumens', 'kategori')) {
-            return [];
-        }
+            if ($galeris->isNotEmpty()) {
+                return $galeris->map(function ($item) {
+                    $imageUrl = $item->foto;
+                    if (!str_starts_with($imageUrl, 'http://') && !str_starts_with($imageUrl, 'https://')) {
+                        $imageUrl = Storage::disk('public')->url($imageUrl);
+                    }
 
-        $documentQuery = DB::table('dokumens')->where('status', 'published');
+                    $date = $item->tanggal ? Carbon::parse($item->tanggal) : Carbon::parse($item->created_at);
 
-        if ($this->columnExists('dokumens', 'visibility')) {
-            $documentQuery->where('visibility', 'publik');
-        }
-
-        $documentQuery->where(function ($builder) {
-            if ($this->columnExists('dokumens', 'tipe')) {
-                $builder->orWhere('tipe', 'event_documentation');
+                    return [
+                        'id' => (int) $item->id,
+                        'title' => $item->judul,
+                        'imageUrl' => $imageUrl,
+                        'publishedAt' => $date->translatedFormat('d F Y'),
+                        'description' => $item->deskripsi,
+                        'category' => $item->kategori ?: ($item->kegiatan?->kategori ?: 'Dokumentasi'),
+                        'fileName' => basename($item->foto),
+                        'fileSize' => Storage::disk('public')->exists($item->foto) ? (int) Storage::disk('public')->size($item->foto) : 0,
+                    ];
+                })->all();
             }
+        }
 
-            if ($this->columnExists('dokumens', 'kategori')) {
-                $builder->orWhere('kategori', 'like', '%Dokumentasi%');
+        // Fallback: If no GaleriKegiatan yet, check kegiatan foto_dokumentasi
+        if (Schema::hasTable('kegiatans')) {
+            $events = Kegiatan::whereNotNull('foto_dokumentasi')
+                ->orderByDesc('tanggal')
+                ->limit(10)
+                ->get();
+
+            $eventPhotos = [];
+            foreach ($events as $event) {
+                $fotos = is_array($event->foto_dokumentasi) ? $event->foto_dokumentasi : json_decode($event->foto_dokumentasi, true);
+                if (!empty($fotos)) {
+                    foreach ($fotos as $idx => $photoPath) {
+                        $imageUrl = str_starts_with($photoPath, 'http') ? $photoPath : Storage::disk('public')->url($photoPath);
+                        $eventPhotos[] = [
+                            'id' => (int) ($event->id * 1000 + $idx),
+                            'title' => $event->judul,
+                            'imageUrl' => $imageUrl,
+                            'publishedAt' => Carbon::parse($event->tanggal)->translatedFormat('d F Y'),
+                            'description' => $event->deskripsi,
+                            'category' => $event->kategori ?: 'Dokumentasi',
+                            'fileName' => basename($photoPath),
+                            'fileSize' => 0,
+                        ];
+                    }
+                }
             }
-        });
-
-        $orderColumn = $this->columnExists('dokumens', 'published_at') ? 'published_at' : 'id';
-
-        $documents = $documentQuery
-            ->orderByDesc($orderColumn)
-            ->orderByDesc('id')
-            ->limit(24)
-            ->get();
-
-        if ($documents->isEmpty()) {
-            return [];
+            if (!empty($eventPhotos)) {
+                return array_slice($eventPhotos, 0, 30);
+            }
         }
 
-        $documentIds = $documents->pluck('id')->values();
-
-        // Query files specifically of type 'gallery_image'
-        $filesByDocument = DB::table('dokumen_files')
-            ->whereIn('dokumen_id', $documentIds)
-            ->where('file_type', 'gallery_image')
-            ->get()
-            ->groupBy('dokumen_id');
-
-        // Fallback: If no files of type gallery_image exist, fetch all associated files
-        if ($filesByDocument->isEmpty()) {
-            $filesByDocument = DB::table('dokumen_files')
-                ->whereIn('dokumen_id', $documentIds)
-                ->get()
-                ->groupBy('dokumen_id');
-        }
-
-        return $documents
-            ->flatMap(function ($document) use ($filesByDocument) {
-                return $filesByDocument
-                    ->get($document->id, collect())
-                    ->filter(fn ($file) => str_starts_with((string) $file->mime_type, 'image/'))
-                    ->map(fn ($file) => [
-                        'id' => (int) $file->id,
-                        'title' => $document->judul,
-                        'imageUrl' => $this->resolveImageUrl($file, (int) $document->id),
-                        'publishedAt' => $this->dateString($document->published_at ?? $document->created_at ?? null),
-                        'description' => $this->valueFromRow($document, ['deskripsi', 'description', 'keterangan']) ?: null,
-                        'category' => $this->valueFromRow($document, ['kategori', 'category']) ?: 'Dokumentasi',
-                        'fileName' => $file->original_name ?? null,
-                        'fileSize' => (int) ($file->size ?? 0),
-                    ]);
-            })
-            ->take(30)
-            ->values()
-            ->all();
+        return [];
     }
 
     private function heroImages(): array
     {
-        if (! Schema::hasTable('dokumens') || ! Schema::hasTable('dokumen_files')) {
-            return [];
+        if (Schema::hasTable('galeri_kegiatans')) {
+            $galeris = GaleriKegiatan::where('is_active', true)
+                ->orderByDesc('tanggal')
+                ->orderByDesc('id')
+                ->limit(6)
+                ->get();
+
+            if ($galeris->isNotEmpty()) {
+                return $galeris->map(function ($item) {
+                    $imageUrl = $item->foto;
+                    if (!str_starts_with($imageUrl, 'http://') && !str_starts_with($imageUrl, 'https://')) {
+                        $imageUrl = Storage::disk('public')->url($imageUrl);
+                    }
+                    $date = $item->tanggal ? Carbon::parse($item->tanggal) : Carbon::parse($item->created_at);
+
+                    return [
+                        'id' => (int) $item->id,
+                        'title' => $item->judul,
+                        'imageUrl' => $imageUrl,
+                        'publishedAt' => $date->translatedFormat('d F Y'),
+                        'description' => $item->deskripsi,
+                        'category' => $item->kategori ?: 'Dokumentasi',
+                        'fileName' => basename($item->foto),
+                        'fileSize' => 0,
+                    ];
+                })->all();
+            }
         }
 
-        $documentQuery = DB::table('dokumens')->where('status', 'published');
-
-        if ($this->columnExists('dokumens', 'visibility')) {
-            $documentQuery->where('visibility', 'publik');
-        }
-
-        $orderColumn = $this->columnExists('dokumens', 'published_at') ? 'published_at' : 'id';
-
-        $documents = $documentQuery
-            ->orderByDesc($orderColumn)
-            ->orderByDesc('id')
-            ->limit(24)
-            ->get();
-
-        if ($documents->isEmpty()) {
-            return [];
-        }
-
-        $documentIds = $documents->pluck('id')->values();
-
-        // Query files specifically of type 'cover_image' (for homepage header)
-        $filesByDocument = DB::table('dokumen_files')
-            ->whereIn('dokumen_id', $documentIds)
-            ->where('file_type', 'cover_image')
-            ->get()
-            ->groupBy('dokumen_id');
-
-        return $documents
-            ->flatMap(function ($document) use ($filesByDocument) {
-                return $filesByDocument
-                    ->get($document->id, collect())
-                    ->filter(fn ($file) => str_starts_with((string) $file->mime_type, 'image/'))
-                    ->map(fn ($file) => [
-                        'id' => (int) $file->id,
-                        'title' => $document->judul,
-                        'imageUrl' => $this->resolveImageUrl($file, (int) $document->id),
-                        'publishedAt' => $this->dateString($document->published_at ?? $document->created_at ?? null),
-                        'description' => $this->valueFromRow($document, ['deskripsi', 'description', 'keterangan']) ?: null,
-                        'category' => $this->valueFromRow($document, ['kategori', 'category']) ?: 'Dokumentasi',
-                        'fileName' => $file->original_name ?? null,
-                        'fileSize' => (int) ($file->size ?? 0),
-                    ]);
-            })
-            ->values()
-            ->all();
+        return [];
     }
 
     private function committeePeriods(): array

@@ -229,11 +229,6 @@ function defaultFormData() {
         periode_bulan: '',
         periode_tahun: '',
         main_file: null as File | null,
-        cover_image: null as File | null,
-        folder_foto_kegiatan: [] as File[],
-        folder_foto_kegiatan_paths: [] as string[],
-        gallery_files: [] as File[],
-        gallery_paths: [] as string[],
     };
 }
 
@@ -319,11 +314,7 @@ export default function Documents({
             periode_bulan: document.periodMonth ? String(document.periodMonth) : '',
             periode_tahun: document.periodYear ? String(document.periodYear) : '',
             main_file: null,
-            cover_image: null,
-            folder_foto_kegiatan: [],
-            folder_foto_kegiatan_paths: [],
-            gallery_files: [],
-            gallery_paths: [],
+
         });
         setShowForm(true);
     };
@@ -653,40 +644,7 @@ export default function Documents({
                             </div>
 
                             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                                <FileInput label="File Utama (Masuk Berkas ZIP)" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.webp" onChange={(file) => documentForm.setData('main_file', file)} error={documentForm.errors.main_file} helper="PDF, Word, Excel, PowerPoint, atau gambar. Maks 10 MB." />
-                                <FileInput label="Cover / Gambar Header (Head pada Homepage)" accept=".jpg,.jpeg,.png,.webp" onChange={(file) => documentForm.setData('cover_image', file)} error={documentForm.errors.cover_image} helper="Opsional. Khusus gambar (JPG, JPEG, PNG, WEBP). Maks 10 MB. Tampil di banner/hero slider bagian atas homepage." />
-                            </div>
-
-                            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                                <MultiFileInput
-                                    label="Folder Foto Kegiatan"
-                                    accept=".jpg,.jpeg,.png,.webp"
-                                    files={documentForm.data.folder_foto_kegiatan || []}
-                                    onChange={(files) => {
-                                        documentForm.setData((prev: any) => ({
-                                            ...prev,
-                                            folder_foto_kegiatan: files,
-                                            folder_foto_kegiatan_paths: files.map(f => f.webkitRelativePath || f.name)
-                                        }));
-                                    }}
-                                    error={documentForm.errors.folder_foto_kegiatan}
-                                    folderPicker
-                                    helper="Pilih satu folder berisi foto kegiatan. Format JPG, JPEG, PNG, atau WEBP. Maksimal 10 MB per foto."
-                                />
-                                <MultiFileInput
-                                    label="Foto Galeri Kegiatan"
-                                    accept=".jpg,.jpeg,.png,.webp"
-                                    files={documentForm.data.gallery_files || []}
-                                    onChange={(files) => {
-                                        documentForm.setData((prev: any) => ({
-                                            ...prev,
-                                            gallery_files: files,
-                                            gallery_paths: files.map(f => f.webkitRelativePath || f.name)
-                                        }));
-                                    }}
-                                    error={documentForm.errors.gallery_files}
-                                    helper="Khusus gambar (JPG, JPEG, PNG, WEBP). Maks 10 MB. Tampil di section Galeri Kegiatan homepage."
-                                />
+                                <FileInput label="File Utama" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv" onChange={(file) => documentForm.setData('main_file', file)} error={documentForm.errors.main_file} helper="Format yang didukung: PDF, Word, Excel, PowerPoint, atau CSV. Maks 10 MB." />
                             </div>
 
                             {editingDocument && editingDocument.files.length > 0 && (
@@ -707,9 +665,9 @@ export default function Documents({
                                         </button>
                                     </div>
                                     
-                                    {['main', 'cover', 'attachment', 'gallery'].map((cat) => {
+                                    {['main'].map((cat) => {
                                         const groupedFiles = editingDocument.files.filter((f) => {
-                                            const fileCat = f.category || (f.fileType === 'main_file' ? 'main' : f.fileType === 'cover_image' ? 'cover' : f.fileType === 'gallery_image' ? 'gallery' : 'attachment');
+                                            const fileCat = f.category || (f.fileType === 'main_file' ? 'main' : 'attachment');
                                             return fileCat === cat;
                                         });
 
@@ -717,9 +675,6 @@ export default function Documents({
 
                                         const categoryTitles: Record<string, string> = {
                                             main: 'File Utama',
-                                            cover: 'Cover / Gambar Header',
-                                            attachment: 'Folder Foto Kegiatan',
-                                            gallery: 'Foto Galeri Kegiatan',
                                         };
 
                                         return (

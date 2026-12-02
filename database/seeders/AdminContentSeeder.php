@@ -3,15 +3,29 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Models\Warga;
 use App\Models\RtSetting;
 use App\Models\Pengumuman;
+use App\Models\PengumumanFile;
 use App\Models\Kegiatan;
+use App\Models\KegiatanAnggaranItem;
+use App\Models\KegiatanPengeluaran;
+use App\Models\KegiatanPartisipasi;
 use App\Models\IuranKomponen;
 use App\Models\IuranPembayaran;
 use App\Models\FinanceTransaction;
 use App\Models\KartuKeluarga;
 use App\Models\Dokumen;
 use App\Models\DokumenFile;
+use App\Models\CommitteePeriod;
+use App\Models\CommitteeMember;
+use App\Models\EmergencyContact;
+use App\Models\JenisSurat;
+use App\Models\PengajuanSurat;
+use App\Models\PengajuanSuratFile;
+use App\Models\PengajuanSuratApproval;
+use App\Models\Ticket;
+use App\Models\TicketMessage;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
@@ -50,11 +64,11 @@ class AdminContentSeeder extends Seeder
         ];
 
         foreach ($settings as $key => $value) {
-            RtSetting::where('key', $key)->update(['value' => $value]);
+            RtSetting::updateOrCreate(['key' => $key], ['value' => $value]);
         }
 
-        // 3. Seed Pengumuman
-        // Clear old ones first to prevent duplication
+        // 3. Seed Pengumuman & PengumumanFile
+        PengumumanFile::query()->delete();
         Pengumuman::query()->delete();
         $announcements = [
             [
@@ -96,11 +110,25 @@ class AdminContentSeeder extends Seeder
         ];
 
         foreach ($announcements as $ann) {
-            Pengumuman::create($ann);
+            $p = Pengumuman::create($ann);
+            if ($p->judul === 'Laporan Keuangan Kas RT004 Periode Mei 2026') {
+                $filePath = 'pengumuman/lampiran_keuangan_mei_2026.pdf';
+                Storage::disk('public')->put($filePath, 'Lampiran PDF Laporan Keuangan');
+                $p->files()->create([
+                    'original_name' => 'Lampiran_Laporan_Keuangan_Mei_2026.pdf',
+                    'path' => $filePath,
+                    'size' => 125000,
+                    'mime_type' => 'application/pdf',
+                ]);
+            }
         }
 
-        // 4. Seed Kegiatan
+        // 4. Seed Kegiatan, Anggaran, Pengeluaran & Partisipasi
+        KegiatanPartisipasi::query()->delete();
+        KegiatanPengeluaran::query()->delete();
+        KegiatanAnggaranItem::query()->delete();
         Kegiatan::query()->delete();
+
         $activities = [
             [
                 'judul' => 'Kerja Bakti Kebersihan Lingkungan RT 004',
@@ -155,8 +183,52 @@ class AdminContentSeeder extends Seeder
             ],
         ];
 
+        $createdActivities = [];
         foreach ($activities as $act) {
-            Kegiatan::create($act);
+            $createdActivities[] = Kegiatan::create($act);
+        }
+
+        // Anggaran items & pengeluaran untuk kegiatan 1 (Kerja Bakti)
+        if (isset($createdActivities[0])) {
+            $act1 = $createdActivities[0];
+            KegiatanAnggaranItem::create([
+                'kegiatan_id' => $act1->id,
+                'nama_kebutuhan' => 'Konsumsi & Snack Warga',
+                'qty' => 1,
+                'harga_satuan' => 100000.00,
+                'subtotal' => 100000.00,
+                'keterangan' => 'Gorengan, kopi, dan air mineral galon',
+            ]);
+            KegiatanAnggaranItem::create([
+                'kegiatan_id' => $act1->id,
+                'nama_kebutuhan' => 'Kantong Plastik Sampah Besar & Sapu Lidi',
+                'qty' => 5,
+                'harga_satuan' => 10000.00,
+                'subtotal' => 50000.00,
+                'keterangan' => 'Perlengkapan kebersihan got',
+            ]);
+
+            KegiatanPengeluaran::create([
+                'kegiatan_id' => $act1->id,
+                'tanggal_pengeluaran' => Carbon::now()->toDateString(),
+                'nama_pengeluaran' => 'Pembelian Kantong Sampah & Sapu Lidi',
+                'kategori_pengeluaran' => 'Peralatan',
+                'nominal' => 50000.00,
+                'metode_pembayaran' => 'Tunai',
+                'keterangan' => 'Dibeli di toko kelontong RT 004',
+            ]);
+
+            // Partisipasi kehadiran warga
+            $sampleWargas = Warga::take(5)->get();
+            foreach ($sampleWargas as $w) {
+                KegiatanPartisipasi::create([
+                    'kegiatan_id' => $act1->id,
+                    'warga_id' => $w->id,
+                    'user_id' => $w->user?->id,
+                    'status' => 'ikut',
+                    'catatan' => 'Siap hadir membawa cangkul & sapu lidi',
+                ]);
+            }
         }
 
         // 5. Seed IuranKomponen
@@ -189,19 +261,18 @@ class AdminContentSeeder extends Seeder
             IuranKomponen::create($comp);
         }
 
-        // 6. Seed IuranPembayaran
+        // 6. Seed IuranPembayaran & FinanceTransaction
         IuranPembayaran::query()->delete();
-        FinanceTransaction::query()->delete(); // Clear so we rebuild synced transactions
+        FinanceTransaction::query()->delete();
 
         $families = KartuKeluarga::all();
         $monthsToSeed = [
-            Carbon::now()->subMonth()->startOfMonth(), // May
-            Carbon::now()->startOfMonth(),             // June
+            Carbon::now()->subMonth()->startOfMonth(), // Mei
+            Carbon::now()->startOfMonth(),             // Juni
         ];
 
         foreach ($families as $kk) {
             foreach ($monthsToSeed as $period) {
-                // Determine payment characteristics
                 $dateOffset = rand(1, 10);
                 $payDate = (clone $period)->addDays($dateOffset);
                 $methods = ['Tunai', 'Transfer Bank', 'E-Wallet'];
@@ -218,10 +289,9 @@ class AdminContentSeeder extends Seeder
                     'catatan' => 'Lunas iuran bulanan',
                     'created_by' => $adminId,
                     'verified_by' => $adminId,
-                    'verified_at' => $payDate->addHours(2),
+                    'verified_at' => $payDate->copy()->addHours(2),
                 ]);
 
-                // Create a finance transaction to match
                 FinanceTransaction::create([
                     'tipe' => 'pemasukan',
                     'kategori' => 'Iuran',
@@ -234,7 +304,6 @@ class AdminContentSeeder extends Seeder
             }
         }
 
-        // Seed a few expense transactions to make the dashboard look like a real running RT
         $expenses = [
             [
                 'tipe' => 'pengeluaran',
@@ -274,13 +343,13 @@ class AdminContentSeeder extends Seeder
         }
 
         // 7. Seed Dokumen & DokumenFile
-        Dokumen::query()->delete();
         DokumenFile::query()->delete();
+        Dokumen::query()->delete();
 
         $documents = [
             [
-                'judul' => 'Surat Keputusan Susunan Pengurus RT 004 Periode 2026-2029',
-                'slug' => 'sk-susunan-pengurus-rt-004-periode-2026-2029',
+                'judul' => 'Surat Keputusan Susunan Pengurus RT 004 Periode 2024-2027',
+                'slug' => 'sk-susunan-pengurus-rt-004-periode-2024-2027',
                 'deskripsi' => 'Dokumen resmi penetapan susunan pengurus Rukun Tetangga (RT) 004 RW 005 Kelurahan Bahagia.',
                 'kategori' => 'Struktur Pengurus',
                 'tipe' => 'manual_upload',
@@ -333,8 +402,6 @@ class AdminContentSeeder extends Seeder
             unset($doc['file_path']);
 
             $createdDoc = Dokumen::create($doc);
-
-            // Put dummy file in disk
             Storage::disk('public')->put($filePath, 'Ini adalah file simulasi ' . $createdDoc->judul . '.');
 
             $createdDoc->files()->create([
@@ -345,5 +412,288 @@ class AdminContentSeeder extends Seeder
                 'file_type' => 'main_file',
             ]);
         }
+
+        // 8. Seed CommitteePeriod & CommitteeMember (Struktur Pengurus RT)
+        CommitteeMember::query()->delete();
+        CommitteePeriod::query()->delete();
+
+        $period = CommitteePeriod::create([
+            'name' => 'Periode 2024 - 2027',
+            'start_year' => 2024,
+            'end_year' => 2027,
+            'status' => 'active',
+            'is_active' => true,
+            'description' => 'Susunan Pengurus Rukun Tetangga (RT) 004 / RW 005 Kelurahan Bahagia Masa Bakti 2024-2027.',
+        ]);
+
+        $members = [
+            [
+                'name' => 'Budi Santoso',
+                'position' => 'Ketua RT 004',
+                'category' => 'core',
+                'phone' => '08128149448',
+                'email' => 'ketua.rt004@smart-rt.test',
+                'description' => 'Bertanggung jawab memimpin dan mengoordinasikan seluruh kegiatan RT 004.',
+                'sort_order' => 1,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Siti Rahmawati',
+                'position' => 'Sekretaris RT',
+                'category' => 'core',
+                'phone' => '081298765432',
+                'email' => 'sekretaris.rt004@smart-rt.test',
+                'description' => 'Mengelola persuratan, administrasi kependudukan, dan data warga.',
+                'sort_order' => 2,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Dewi Lestari',
+                'position' => 'Bendahara RT',
+                'category' => 'core',
+                'phone' => '081298765433',
+                'email' => 'bendahara.rt004@smart-rt.test',
+                'description' => 'Mengelola keuangan kas RT, penagihan iuran warga, dan pembukuan kas.',
+                'sort_order' => 3,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Agus Setiawan',
+                'position' => 'Seksi Keamanan & Ketertiban',
+                'category' => 'division',
+                'phone' => '081298765434',
+                'email' => 'keamanan.rt004@smart-rt.test',
+                'description' => 'Mengkoordinir petugas satpam, jadwal ronda malam, dan keamanan lingkungan.',
+                'sort_order' => 4,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Fajar Nugroho',
+                'position' => 'Seksi Kebersihan & Lingkungan Hidup',
+                'category' => 'division',
+                'phone' => '081298765435',
+                'email' => 'kebersihan.rt004@smart-rt.test',
+                'description' => 'Mengawasi jadwal pembuangan sampah warga dan menginisiasi kerja bakti.',
+                'sort_order' => 5,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Hendra Wijaya',
+                'position' => 'Seksi Pembangunan & Fasilitas',
+                'category' => 'division',
+                'phone' => '081298765436',
+                'email' => 'sarana.rt004@smart-rt.test',
+                'description' => 'Pemeliharaan lampu penerangan jalan (PJU), saluran got, dan balai warga.',
+                'sort_order' => 6,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Rian Pratama',
+                'position' => 'Seksi Kepemudaan & Olahraga',
+                'category' => 'member',
+                'phone' => '081298765437',
+                'email' => 'pemuda.rt004@smart-rt.test',
+                'description' => 'Mengoordinir kegiatan karang taruna, turnamen voli, dan perayaan 17 Agustus.',
+                'sort_order' => 7,
+                'is_active' => true,
+            ],
+        ];
+
+        foreach ($members as $mem) {
+            $period->members()->create($mem);
+        }
+
+        // 9. Seed EmergencyContact (Kontak Darurat)
+        EmergencyContact::query()->delete();
+        $emergencyContacts = [
+            [
+                'name' => 'Pos Keamanan / Satpam RT 004',
+                'phone' => '08128149448',
+                'role' => 'Keamanan Lingkungan',
+                'description' => 'Standby 24 Jam di Pos Satpam Utama RT 004 RW 005',
+                'sort_order' => 1,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Puskesmas Kelurahan Bahagia',
+                'phone' => '02189123456',
+                'role' => 'Layanan Kesehatan',
+                'description' => 'Puskesmas Pembantu Kelurahan Bahagia Babelan',
+                'sort_order' => 2,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Polsek Babelan',
+                'phone' => '02189110110',
+                'role' => 'Kepolisian Resor',
+                'description' => 'Kantor Polsek Babelan, Bekasi Kabupaten',
+                'sort_order' => 3,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Pemadam Kebakaran Sektor Babelan',
+                'phone' => '02189123113',
+                'role' => 'Pemadam Kebakaran',
+                'description' => 'Pos Damkar Wilayah Babelan & Tarumajaya',
+                'sort_order' => 4,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Gangguan Listrik PLN Bekasi',
+                'phone' => '123',
+                'role' => 'Layanan Darurat PLN',
+                'description' => 'Call Center PLN 123 (Area Bekasi)',
+                'sort_order' => 5,
+                'is_active' => true,
+            ],
+        ];
+
+        foreach ($emergencyContacts as $contact) {
+            EmergencyContact::create($contact);
+        }
+
+        // 10. Seed PengajuanSurat, PengajuanSuratFile, PengajuanSuratApproval
+        PengajuanSuratApproval::query()->delete();
+        PengajuanSuratFile::query()->delete();
+        PengajuanSurat::query()->delete();
+
+        $firstFamily = KartuKeluarga::with('wargas')->first();
+        $secondFamily = KartuKeluarga::with('wargas')->skip(1)->first();
+        $jenisSkck = JenisSurat::where('kode', 'SKCK')->orWhere('nama', 'like', '%SKCK%')->first();
+        $jenisDomisili = JenisSurat::where('kode', 'DOMISILI')->orWhere('nama', 'like', '%Domisili%')->first();
+        $jenisNikah = JenisSurat::where('kode', 'PENGANTAR_NIKAH')->orWhere('nama', 'like', '%Nikah%')->first();
+
+        if ($firstFamily && $firstFamily->wargas->isNotEmpty() && $jenisSkck) {
+            $pemohon1 = $firstFamily->wargas->first();
+            $surat1 = PengajuanSurat::create([
+                'kartu_keluarga_id' => $firstFamily->id,
+                'pemohon_warga_id' => $pemohon1->id,
+                'jenis_surat_id' => $jenisSkck->id,
+                'nomor_pengajuan' => 'SRT/004/2026/06/001',
+                'nomor_surat' => '470/01/RT.004/VI/2026',
+                'ringkasan_keperluan' => 'Permohonan Surat Pengantar SKCK untuk melamar pekerjaan BUMN',
+                'data_pengajuan' => [
+                    'keperluan' => 'Melamar Pekerjaan di PT Pertamina (Persero)',
+                    'tujuan_instansi' => 'Polsek Babelan',
+                ],
+                'catatan_warga' => 'Mohon diproses segera ya Pak RT, berkas pendaftaran ditutup lusa.',
+                'catatan_admin' => 'Sudah diverifikasi dan disetujui. Surat pengantar fisik sudah ditandatangani dan siap diambil.',
+                'status' => 'selesai',
+                'tanggal_pengajuan' => Carbon::now()->subDays(4),
+                'tanggal_diverifikasi' => Carbon::now()->subDays(3),
+                'tanggal_disetujui' => Carbon::now()->subDays(2),
+                'tanggal_selesai' => Carbon::now()->subDay(),
+                'processed_by' => $adminId,
+            ]);
+
+            $surat1->files()->create([
+                'uploaded_by' => $pemohon1->user?->id ?? $adminId,
+                'kategori' => 'dokumen_pendukung',
+                'label' => 'KTP Pemohon',
+                'original_name' => 'KTP_Ahmad_Subarjo.jpg',
+                'path' => 'pengajuan-surat/ktp_pemohon_001.jpg',
+                'mime_type' => 'image/jpeg',
+                'size' => 204800,
+                'is_admin_file' => false,
+            ]);
+
+            $surat1->approvals()->create([
+                'approved_by' => $adminId,
+                'status' => 'disetujui',
+                'notes' => 'Berkas identitas lengkap dan iuran bulanan telah lunas.',
+            ]);
+        }
+
+        if ($secondFamily && $secondFamily->wargas->isNotEmpty() && $jenisDomisili) {
+            $pemohon2 = $secondFamily->wargas->first();
+            $surat2 = PengajuanSurat::create([
+                'kartu_keluarga_id' => $secondFamily->id,
+                'pemohon_warga_id' => $pemohon2->id,
+                'jenis_surat_id' => $jenisDomisili->id,
+                'nomor_pengajuan' => 'SRT/004/2026/06/002',
+                'nomor_surat' => null,
+                'ringkasan_keperluan' => 'Surat Keterangan Domisili Tempat Tinggal Sementara',
+                'data_pengajuan' => [
+                    'keperluan' => 'Pembukaan Rekening Bank Tabungan',
+                    'alamat_domisili' => 'Rumah No. 02, RT 004 RW 005',
+                ],
+                'catatan_warga' => 'Untuk syarat kelengkapan administrasi kantor cabang bank.',
+                'catatan_admin' => 'Sedang dalam proses verifikasi kartu keluarga.',
+                'status' => 'diajukan',
+                'tanggal_pengajuan' => Carbon::now()->subDays(1),
+                'processed_by' => null,
+            ]);
+
+            $surat2->files()->create([
+                'uploaded_by' => $pemohon2->user?->id ?? $adminId,
+                'kategori' => 'dokumen_pendukung',
+                'label' => 'Kartu Keluarga',
+                'original_name' => 'KK_Budi_Rohman.pdf',
+                'path' => 'pengajuan-surat/kk_pemohon_002.pdf',
+                'mime_type' => 'application/pdf',
+                'size' => 312000,
+                'is_admin_file' => false,
+            ]);
+        }
+
+        // 11. Seed Ticket & TicketMessage (Live Ticketing / Layanan Bantuan Warga)
+        TicketMessage::query()->delete();
+        Ticket::query()->delete();
+
+        $t1 = Ticket::create([
+            'nomor_tiket' => 'TIK-202606-001',
+            'user_id' => null,
+            'nama_lengkap' => 'Ahmad Subarjo',
+            'whatsapp' => '081298765431',
+            'no_rumah' => '01',
+            'email' => 'ahmad@smart-rt.test',
+            'keperluan' => 'Kendala Pembayaran Iuran',
+            'kategori' => 'Iuran Warga',
+            'judul' => 'Bukti Transfer Iuran Belum Berubah Menjadi Terverifikasi',
+            'pesan' => 'Selamat siang Admin RT, saya sudah transfer iuran bulanan kemarin malam melalui BCA, tapi statusnya masih Menunggu Verifikasi.',
+            'status' => 'Selesai',
+        ]);
+
+        TicketMessage::create([
+            'ticket_id' => $t1->id,
+            'sender_id' => null,
+            'is_admin' => false,
+            'message' => 'Selamat siang Admin RT, saya sudah transfer iuran bulanan kemarin malam melalui BCA, tapi statusnya masih Menunggu Verifikasi.',
+        ]);
+
+        TicketMessage::create([
+            'ticket_id' => $t1->id,
+            'sender_id' => $adminId,
+            'is_admin' => true,
+            'message' => 'Halo Pak Ahmad, terima kasih infonya. Mutasi rekening sudah kami cek dan pembayaran Anda telah kami verifikasi lunas. Terima kasih atas partisipasinya!',
+        ]);
+
+        $t2 = Ticket::create([
+            'nomor_tiket' => 'TIK-202606-002',
+            'user_id' => null,
+            'nama_lengkap' => 'Budi Rohman',
+            'whatsapp' => '081298765432',
+            'no_rumah' => '02',
+            'email' => 'budi@smart-rt.test',
+            'keperluan' => 'Pengajuan Surat',
+            'kategori' => 'Administrasi',
+            'judul' => 'Berapa Lama Proses Pembuatan Surat Pengantar SKCK?',
+            'pesan' => 'Halo Admin, mau bertanya biasanya berapa lama estimasi surat pengantar SKCK selesai ditandatangani?',
+            'status' => 'Diproses',
+        ]);
+
+        TicketMessage::create([
+            'ticket_id' => $t2->id,
+            'sender_id' => null,
+            'is_admin' => false,
+            'message' => 'Halo Admin, mau bertanya biasanya berapa lama estimasi surat pengantar SKCK selesai ditandatangani?',
+        ]);
+
+        TicketMessage::create([
+            'ticket_id' => $t2->id,
+            'sender_id' => $adminId,
+            'is_admin' => true,
+            'message' => 'Halo Pak Budi, estimasi proses 1x24 jam kerja di hari kerja. Jika berkas KTP dan KK sudah lengkap di aplikasi, surat akan segera kami terbitkan hari ini.',
+        ]);
     }
 }

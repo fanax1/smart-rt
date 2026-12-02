@@ -5,19 +5,12 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
     plugins: [
         laravel({
-            input: [
-                'resources/css/app.css',
-                'resources/js/app.js',
-            ],
+            input: 'resources/js/app.tsx',
             refresh: true,
         }),
+        react(),
     ],
-
     server: {
-        host: '0.0.0.0',
-
-        allowedHosts: [
-            'burns-amino-drum-preventing.trycloudflare.com',
-        ],
+        cors: true,
     },
 });
